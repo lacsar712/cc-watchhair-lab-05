@@ -21,6 +21,14 @@
       <div id="data-table"></div>
     </section>
     <section class="card">
+      <h2>复测状态（只读）</h2>
+      <div class="row">
+        <label>机芯 bal_no<input id="retest-bal" placeholder="机芯号" /></label>
+        <button type="button" id="btn-retest-state">查询</button>
+      </div>
+      <div id="retest-state" class="muted">输入机芯后查询是否仍可复测</div>
+    </section>
+    <section class="card">
       <h2>本工序写入</h2>
       <form id="action-form" class="grid-form" data-write-only>
         <label>iso_no<input name="iso_no" type="text" required /></label>

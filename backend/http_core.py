@@ -175,4 +175,81 @@ def handle(method: str, path: str, body: dict | None, cookies: dict, headers: di
                 return json_bytes({"error": str(e)}, 400) + (None, None, None)
             return json_bytes({"item": item}) + (None, None, None)
 
+    # 复测链专用写口（位差席），全部走同事务封档语义。
+    if method == "POST" and path == "/api/positions/retest":
+        try:
+            u = require_write(req)
+        except PermissionError as e:
+            return json_bytes({"error": str(e)}, 403) + (None, None, None)
+        svc = import_module("services.positions_svc")
+        try:
+            item = svc.create_retest(body or {}, u["username"])
+        except ValueError as e:
+            return json_bytes({"error": str(e)}, 400) + (None, None, None)
+        return json_bytes({"item": item}) + (None, None, None)
+    if method == "POST" and path == "/api/positions/retest-intent":
+        try:
+            u = require_write(req)
+        except PermissionError as e:
+            return json_bytes({"error": str(e)}, 403) + (None, None, None)
+        svc = import_module("services.positions_svc")
+        try:
+            item = svc.create_retest_intent(body or {}, u["username"])
+        except ValueError as e:
+            return json_bytes({"error": str(e)}, 400) + (None, None, None)
+        return json_bytes({"intent": item}) + (None, None, None)
+    if method == "POST" and path.startswith("/api/positions/retest-intent/") and path.endswith("/promote"):
+        try:
+            u = require_write(req)
+        except PermissionError as e:
+            return json_bytes({"error": str(e)}, 403) + (None, None, None)
+        parts = path.strip("/").split("/")
+        try:
+            intent_id = int(parts[3])
+        except Exception:
+            return json_bytes({"error": "bad id"}, 400) + (None, None, None)
+        svc = import_module("services.positions_svc")
+        try:
+            item = svc.promote_retest_intent(intent_id, u["username"])
+        except ValueError as e:
+            return json_bytes({"error": str(e)}, 400) + (None, None, None)
+        return json_bytes({"item": item}) + (None, None, None)
+    if method == "GET" and path == "/api/positions/chains":
+        try:
+            require_login(req)
+        except PermissionError:
+            return json_bytes({"error": "未登录"}, 401) + (None, None, None)
+        svc = import_module("services.positions_svc")
+        bal = req.query.get("bal_no") or ""
+        return json_bytes({"items": svc.list_chains(bal or None), "archived": svc.archived_chains(), "reconcile": svc.reconcile(bal or None)}) + (None, None, None)
+    if method == "GET" and path.startswith("/api/positions/chains/"):
+        try:
+            require_login(req)
+        except PermissionError:
+            return json_bytes({"error": "未登录"}, 401) + (None, None, None)
+        chain_no = path[len("/api/positions/chains/"):]
+        svc = import_module("services.positions_svc")
+        return json_bytes(svc.chain_detail(chain_no)) + (None, None, None)
+    if method == "GET" and path == "/api/temps/lamp":
+        try:
+            require_login(req)
+        except PermissionError:
+            return json_bytes({"error": "未登录"}, 401) + (None, None, None)
+        svc = import_module("services.temps_svc")
+        return json_bytes(svc.summary_lamp()) + (None, None, None)
+    if method == "GET" and path == "/api/temps/pending":
+        try:
+            require_login(req)
+        except PermissionError:
+            return json_bytes({"error": "未登录"}, 401) + (None, None, None)
+        svc = import_module("services.temps_svc")
+        return json_bytes({"items": svc.list_pending()}) + (None, None, None)
+    if method == "GET" and path == "/api/isochrons/retest-state":
+        try:
+            require_login(req)
+        except PermissionError:
+            return json_bytes({"error": "未登录"}, 401) + (None, None, None)
+        svc = import_module("services.isochrons_svc")
+        return json_bytes(svc.retest_state(req.query.get("bal_no") or "")) + (None, None, None)
+
     return 404, b"not found", "text/plain", None, None, None

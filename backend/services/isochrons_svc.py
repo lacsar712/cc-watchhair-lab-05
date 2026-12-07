@@ -91,6 +91,25 @@ def summarize() -> dict[str, Any]:
     return {"title": "等时性测", "total": len(rows), "by_status": by}
 
 
+def retest_state(bal_no: str) -> dict[str, Any]:
+    """等时册视角：机芯是否仍可复测。
+
+    复测一旦封前次链即算“已复测”，等时页不得再显示可复测；
+    前次链未封（如复测整笔回滚）时才保留可复测。
+    """
+    from services.positions_svc import list_chains
+
+    chains = list_chains(bal_no)
+    live = [c for c in chains if c.get("state") == "活链"]
+    sealed = [c for c in chains if c.get("state") == "已封"]
+    return {
+        "bal_no": bal_no,
+        "retestable": bool(live) and not sealed,
+        "live_chains": [c["chain_no"] for c in live],
+        "sealed_chains": [c["chain_no"] for c in sealed],
+    }
+
+
 def page_bundle() -> dict[str, Any]:
     return {
         "service": "isochrons_svc.py",

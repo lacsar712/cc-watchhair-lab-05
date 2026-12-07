@@ -62,7 +62,8 @@ CREATE TABLE IF NOT EXISTS position_test(
   note TEXT,
   actor TEXT,
   created_at TEXT,
-  updated_at TEXT
+  updated_at TEXT,
+  chain_no TEXT
 );
 CREATE TABLE IF NOT EXISTS temp_comp(
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -73,7 +74,8 @@ CREATE TABLE IF NOT EXISTS temp_comp(
   note TEXT,
   actor TEXT,
   created_at TEXT,
-  updated_at TEXT
+  updated_at TEXT,
+  chain_no TEXT
 );
 CREATE TABLE IF NOT EXISTS rate_run(
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -97,6 +99,40 @@ CREATE TABLE IF NOT EXISTS final_cert(
   created_at TEXT,
   updated_at TEXT
 );
+CREATE TABLE IF NOT EXISTS position_chain(
+  chain_no TEXT PRIMARY KEY,
+  bal_no TEXT NOT NULL,
+  state TEXT NOT NULL,
+  origin_pos_no TEXT,
+  sealed_at TEXT,
+  sealed_by TEXT,
+  created_at TEXT,
+  updated_at TEXT
+);
+CREATE TABLE IF NOT EXISTS position_retest_log(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  bal_no TEXT,
+  prev_chain TEXT,
+  pos_no TEXT,
+  chain_no TEXT,
+  outcome TEXT NOT NULL,
+  reason TEXT,
+  actor TEXT,
+  created_at TEXT
+);
+CREATE TABLE IF NOT EXISTS position_retest_intent(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  pos_no TEXT NOT NULL,
+  bal_no TEXT NOT NULL,
+  pos_delta REAL NOT NULL,
+  note TEXT,
+  prev_chain TEXT NOT NULL,
+  state TEXT NOT NULL,
+  chain_no TEXT,
+  actor TEXT,
+  created_at TEXT,
+  updated_at TEXT
+);
 CREATE TABLE IF NOT EXISTS users(
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   username TEXT UNIQUE NOT NULL,
@@ -116,15 +152,55 @@ def now_iso() -> str:
 
 def connect() -> sqlite3.Connection:
     DATA.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(DB_PATH, timeout=30, isolation_level=None)
     conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA journal_mode=WAL")
+    conn.execute("PRAGMA busy_timeout=30000")
     return conn
+
+
+def _migrate_columns(conn: sqlite3.Connection) -> None:
+    """Add later-arrived columns on existing volumes (CREATE IF NOT EXISTS won't)."""
+    wanted = {
+        "position_test": {"chain_no": "TEXT"},
+        "temp_comp": {"chain_no": "TEXT"},
+    }
+    for table, cols in wanted.items():
+        have = {row["name"] for row in conn.execute(f"PRAGMA table_info({table})")}
+        if not have:
+            continue
+        for col, decl in cols.items():
+            if col not in have:
+                conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {decl}")
+
+
+def _adopt_legacy_position_rows(conn: sqlite3.Connection) -> None:
+    """Pre-chain volumes: give every position_test row its own chain (活链) so
+    链册与正式行一对一，联查对账不会把历史行当成孤儿。"""
+    if not conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='position_chain'").fetchone():
+        return
+    rows = conn.execute(
+        "SELECT id, bal_no, pos_no, created_at FROM position_test"
+        " WHERE chain_no IS NULL OR chain_no=''"
+    ).fetchall()
+    ts = now_iso()
+    for row in rows:
+        chain_no = f"{row['bal_no']}-CHLG{row['id']}"
+        exists = conn.execute("SELECT 1 FROM position_chain WHERE chain_no=?", (chain_no,)).fetchone()
+        if not exists:
+            conn.execute(
+                "INSERT INTO position_chain(chain_no, bal_no, state, origin_pos_no, sealed_at, sealed_by, created_at, updated_at)"
+                " VALUES (?,?,?,?,?,?,?,?)",
+                (chain_no, row["bal_no"], "活链", row["pos_no"], None, None, row["created_at"] or ts, ts),
+            )
+        conn.execute("UPDATE position_test SET chain_no=? WHERE id=?", (chain_no, row["id"]))
 
 
 def ensure_db() -> None:
     with connect() as conn:
         conn.executescript(SCHEMA)
-        conn.commit()
+        _migrate_columns(conn)
+        _adopt_legacy_position_rows(conn)
 
 
 def audit(table: str, row_id: int, action: str, detail: str, actor: str) -> None:

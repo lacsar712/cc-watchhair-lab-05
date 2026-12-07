@@ -4,13 +4,24 @@
   const title = "等时性测";
   async function refresh() {
     const rows = await WH.get(api);
-    WH.renderTable(document.getElementById("data-table"), rows.items || [], ["id", "status", "note"]);
+    WH.renderTable(document.getElementById("data-table"), rows.items || [], ["id", "bal_no", "status", "note"]);
     const sum = await WH.get(api + "/summary");
     document.getElementById("summary-box").textContent = JSON.stringify(sum, null, 2);
+    await refreshRetest();
+  }
+
+  async function refreshRetest() {
+    const bal = document.getElementById("retest-bal").value.trim();
+    if (!bal) { document.getElementById("retest-state").textContent = "输入机芯后查询是否仍可复测"; return; }
+    const st = await WH.get(api + "/retest-state?bal_no=" + encodeURIComponent(bal));
+    document.getElementById("retest-state").innerHTML =
+      `<span class="chip ${st.retestable ? "ok" : "warn"}">${st.retestable ? "仍可复测" : "已复测（前次链已封）"}</span>` +
+      ` <span class="muted">活链：${(st.live_chains || []).join("、") || "无"} · 已封链：${(st.sealed_chains || []).join("、") || "无"}</span>`;
   }
   function bind() {
     WH.wireChrome();
     document.getElementById("btn-refresh").onclick = () => refresh().catch((e) => WH.flash(e, true));
+    document.getElementById("btn-retest-state").onclick = () => refreshRetest().catch((e) => WH.flash(e, true));
     document.getElementById("action-form").onsubmit = async (e) => {
       e.preventDefault();
       try {

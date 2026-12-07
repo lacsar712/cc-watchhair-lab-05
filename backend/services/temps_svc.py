@@ -13,6 +13,42 @@ def list_items(limit: int = 200) -> list[dict[str, Any]]:
     return [dict(r) for r in rows]
 
 
+def sealed_chain_set(bal_no: str | None = None) -> list[str]:
+    """温补唯一读链来源：位差席已封链集合。未封 → 空集合。"""
+    from services.positions_svc import sealed_chain_set as _pos_sealed
+
+    return _pos_sealed(bal_no)
+
+
+def list_pending() -> list[dict[str, Any]]:
+    """已封链里尚未被温补记录引用的，才进温补待办。未封链永不入待办。"""
+    from services.positions_svc import list_chains
+
+    with connect() as conn:
+        covered = {
+            r["chain_no"]
+            for r in conn.execute("SELECT chain_no FROM temp_comp WHERE chain_no IS NOT NULL").fetchall()
+        }
+    out = []
+    for c in list_chains():
+        if c.get("state") != "已封":
+            continue
+        if c["chain_no"] in covered:
+            continue
+        out.append({"chain_no": c["chain_no"], "bal_no": c.get("bal_no"), "sealed_at": c.get("sealed_at")})
+    return out
+
+
+def summary_lamp() -> dict[str, Any]:
+    sealed = sealed_chain_set()
+    return {
+        "lamp": "green" if sealed else "red",
+        "sealed_chains": len(sealed),
+        "chains": sealed,
+        "pending": len(list_pending()),
+    }
+
+
 def get_item(item_id: int) -> dict[str, Any] | None:
     with connect() as conn:
         r = conn.execute("SELECT * FROM temp_comp WHERE id=?", (item_id,)).fetchone()
@@ -32,11 +68,17 @@ def create_item(payload: dict[str, Any], actor: str) -> dict[str, Any]:
         raise ValueError("comp_ppm不能为空")
     if data.get("status") in (None, ""):
         raise ValueError("status不能为空")
+    chain_no = str(data.get("chain_no") or "").strip()
+    if chain_no:
+        if chain_no not in sealed_chain_set():
+            raise ValueError("前次链未封，温补不能读该链")
+    else:
+        chain_no = None
     data["comp_ppm"] = float(data["comp_ppm"])
     data["created_at"] = now_iso()
     data["updated_at"] = now_iso()
     data["actor"] = actor or data.get("actor") or "system"
-    cols = ['temp_no', 'bal_no', 'comp_ppm', 'status', 'note', 'actor', 'created_at', 'updated_at']
+    cols = ['temp_no', 'bal_no', 'comp_ppm', 'status', 'note', 'actor', 'created_at', 'updated_at', 'chain_no']
     values = [data.get(c) for c in cols]
     ph = ", ".join("?" for _ in cols)
     with connect() as conn:

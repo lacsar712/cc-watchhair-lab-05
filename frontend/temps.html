@@ -26,10 +26,17 @@
         <label>temp_no<input name="temp_no" type="text" required /></label>
         <label>bal_no<input name="bal_no" type="text" required /></label>
         <label>comp_ppm<input name="comp_ppm" type="number" required /></label>
+        <label>chain_no<select name="chain_no" id="sealed-chain-select"></select></label>
         <label>status<input name="status" type="text" required /></label>
         <label>note<input name="note" type="text" /></label>
         <button type="submit" data-write-only>提交写入</button>
       </form>
+      <p class="muted">仅已封链可读；未封链不会出现在下拉里。</p>
+    </section>
+    <section class="card">
+      <h2>已封链读链灯 / 温补待办</h2>
+      <div id="chain-lamp" class="muted">加载中…</div>
+      <div id="pending-table"></div>
     </section>
     <section class="card">
       <h2>工序汇总</h2>

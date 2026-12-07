@@ -32,6 +32,39 @@
       </form>
     </section>
     <section class="card">
+      <h2>复测（同事务封前次链）</h2>
+      <form id="retest-form" class="grid-form" data-write-only>
+        <label>pos_no<input name="pos_no" type="text" required /></label>
+        <label>prev_chain<input name="prev_chain" type="text" placeholder="留空取本机芯活链" /></label>
+        <label>bal_no<input name="bal_no" type="text" required /></label>
+        <label>pos_delta<input name="pos_delta" type="number" required /></label>
+        <label>note<input name="note" type="text" /></label>
+        <button type="submit" data-write-only>提交复测</button>
+      </form>
+      <form id="intent-form" class="grid-form" data-write-only>
+        <label>pos_no<input name="pos_no" type="text" required /></label>
+        <label>prev_chain<input name="prev_chain" type="text" placeholder="留空取本机芯活链" /></label>
+        <label>bal_no<input name="bal_no" type="text" required /></label>
+        <label>pos_delta<input name="pos_delta" type="number" required /></label>
+        <label>note<input name="note" type="text" /></label>
+        <button type="submit" data-write-only>沉入复测意图（正式零改）</button>
+      </form>
+    </section>
+    <section class="card">
+      <h2>复测链 / 封档联查</h2>
+      <div class="row">
+        <label>机芯<input id="chain-bal" placeholder="bal_no（可空看全部）" /></label>
+        <button type="button" id="btn-chains">刷新链册</button>
+      </div>
+      <div id="chain-table"></div>
+      <pre id="chain-reconcile" class="mono"></pre>
+      <div class="row">
+        <label>链号<input id="chain-detail-no" placeholder="chain_no" /></label>
+        <button type="button" id="btn-chain-detail">查看详情</button>
+      </div>
+      <pre id="chain-detail" class="mono"></pre>
+    </section>
+    <section class="card">
       <h2>工序汇总</h2>
       <pre id="summary-box" class="mono"></pre>
     </section>
